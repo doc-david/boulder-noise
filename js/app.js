@@ -140,7 +140,7 @@ function init(D) {
   function drawMap() {
     const {svg, w, h} = frame("map");
     svg.selectAll("*").remove();
-    const small = w < 520, pad = 12;
+    const small = w < 520 || h < 520, pad = 12;   // a small map gets short names, so the labels fit
     const proj = d3.geoIdentity().reflectY(true).fitExtent([[pad, pad], [w - pad, h - pad]], geo);
     const path = d3.geoPath(proj);
     const n = areaCounts();

@@ -59,6 +59,8 @@ h2{margin:0;font-size:clamp(17px,1.2vw,19px);line-height:1.25;font-weight:700}
 .fig>svg{display:block;width:100%;height:100%;overflow:visible}
 #map{flex:1 1 0;min-height:380px}
 #map>svg{position:absolute;inset:0}
+/* one column between phone and desktop: a taller map, so the area labels have room */
+@media (min-width:560px) and (max-width:1099px){#map{min-height:clamp(460px,70vw,640px)}}
 #share{height:300px}
 #type{height:236px}
 .axis text{font-family:var(--font);font-size:12px;fill:var(--ink-2);font-variant-numeric:tabular-nums}
