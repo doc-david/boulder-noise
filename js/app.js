@@ -17,7 +17,13 @@ const GROUP_COLOR = {hill: C.hill, campus: C.campus, rest: C.rest};
 const SHAPE = {hill: "circle", campus: "square", rest: "triangle"};   // the building-type chart's symbols, also used in its tooltip
 const GROUPS = ["hill", "campus", "rest"];
 const TYPE_ORDER = ["Duplex to fourplex", "Single-family house", "Sorority, fraternity or co-op", "Condo", "Apartment building", "Townhome"];
-const fmt1 = d3.format(".1f"), fmtInt = d3.format(","), pct = v => `${Math.round(v)}%`;
+const fmt1 = d3.format(".1f"), fmtInt = d3.format(","), times = d3.format(".1~f");
+const pct = v => v > 0 && v < 0.5 ? "under 1%" : `${Math.round(v)}%`;   // a share that rounds to 0 but isn't 0 reads "under 1%"
+// each chart's title states its finding for the current filters; the subtitle under it is the neutral chart name (David, Dec 10)
+const PLURAL = {"Duplex to fourplex": "Duplexes to fourplexes", "Single-family house": "Single-family houses", "Sorority, fraternity or co-op": "Sororities, fraternities and co-ops",
+  "Condo": "Condos", "Apartment building": "Apartment buildings", "Townhome": "Townhomes"};
+const WHERE = {hill: "on the Hill", campus: "in the campus area", rest: "in the rest of Boulder"};
+const NONE = "No complaints in these weeks";
 const fmtDay = d3.timeFormat("%a, %b %-d, %Y"), fmtShort = d3.timeFormat("%b %-d"), fmtMonth = d3.timeFormat("%b"), fmtYear = d3.timeFormat("%Y"), fmtLong = d3.timeFormat("%b %-d, %Y");
 
 const tip = document.getElementById("tip");
@@ -210,6 +216,8 @@ function init(D) {
     const path = d3.geoPath(proj);
     const n = areaCounts();
     const rate = areas.map(a => a.units ? n[a.id] / a.units * 100 : 0);
+    const nTot = d3.sum(n), top = d3.greatestIndex(rate);
+    document.getElementById("map-h").textContent = nTot ? `${areas[top].short} leads at ${times(rate[top] / (nTot / totalUnits * 100))} times Boulder's complaint rate` : NONE;
     const step = niceStep((d3.max(rate) || 1) / RAMP.length);
     const scale = d3.scaleQuantize().domain([0, step * RAMP.length]).range(RAMP);
     drawMapLegend(step);
@@ -428,6 +436,7 @@ function init(D) {
     row.append("circle").attr("cx", r => x(r.c)).attr("cy", cy).attr("r", 6).attr("fill", r => GROUP_COLOR[r.a.group]).attr("stroke", "#fff").attr("stroke-width", 2);
     // label the chosen row: the bigger share to the right of its dot, the smaller one to the left
     const s = rows.find(r => r.a.id === state.area), yy = y(s.a.id) + cy;
+    document.getElementById("share-h").textContent = d3.sum(n) ? `${s.a.short} gets ${pct(s.c)} of the complaints with ${pct(s.u)} of the rental units` : NONE;
     const tc = narrow ? pct(s.c) : `${pct(s.c)} of complaints`, tu = narrow ? pct(s.u) : `${pct(s.u)} of units`;
     const [hi, lo] = s.c >= s.u ? [[s.c, tc], [s.u, tu]] : [[s.u, tu], [s.c, tc]];
     const say = (xx, anchor, text) => g.append("text").attr("x", xx).attr("y", yy).attr("dy", "0.35em").attr("text-anchor", anchor)
@@ -547,7 +556,14 @@ function init(D) {
     const key = (html, text, cls) => { const k = document.createElement("span"); k.className = cls || "key"; k.innerHTML = html; const t = document.createElement("span"); t.textContent = text; k.append(t); legend.append(k); };
     key(`<svg width="22" height="10"><line x1="1" x2="21" y1="5" y2="5" stroke="${col}" stroke-width="3" stroke-linecap="round"></line></svg>`, a.short);
     key(`<svg width="22" height="10"><line x1="1" x2="21" y1="5" y2="5" stroke="${C.rest}" stroke-width="2" stroke-linecap="round"></line></svg>`, "All other areas");
-    document.getElementById("week-title").textContent = `${a.short} through the year`;
+    const off = s => d3.range(7).filter(j => breakOn(d3.timeDay.offset(s.d, j))).length >= 4;
+    const rOn = d3.mean(S.filter(s => !off(s)), s => s.a) || 0, rOff = d3.mean(S.filter(off), s => s.a) || 0;
+    document.getElementById("week-title").textContent = !rOn && !rOff ? `${a.short} had no complaints this year`
+      : !rOff ? `${a.short} gets complaints only during classes`
+      : rOn / rOff >= 1.25 ? `${a.short} gets ${times(rOn / rOff)} times as many complaints during classes as on breaks`
+      : rOn / rOff <= 0.8 ? `${a.short} gets fewer complaints during classes than on breaks`
+      : `${a.short} gets about as many complaints during classes as on breaks`;
+    document.getElementById("week-sub").textContent = `Weekly complaints per 1,000 rental units, ${a.short} and all other areas. Shaded weeks have no classes.`;
     document.getElementById("time-hint").hidden = narrow;
     setTable("week-table", `Weekly noise complaints, ${a.short} and all other areas`, ["Week of", a.short, "All other areas", `${a.short} per 1,000 units`, "All other areas per 1,000 units"],
       S.map(s => [fmtShort(s.d), fmtInt(s.a), fmtInt(s.o), fmt1(s.ra), fmt1(s.ro)]));
@@ -586,6 +602,8 @@ function init(D) {
       const u = UNITS_GT[`${grp}|${t}`] || 0; if (u < 40) continue;
       const k = cnt[`${grp}|${t}`] || 0; pts.push({t, grp, u, k, r: k / u * 100});
     }
+    const best = d3.greatest(pts, p => p.r);
+    document.getElementById("type-h").textContent = best && best.k ? `${PLURAL[best.t]} ${WHERE[best.grp]} have the highest complaint rate` : NONE;
     const narrow = w < 460, short = t => narrow ? t.replace("Sorority, fraternity or co-op", "Greek or co-op").replace("Single-family house", "Single-family").replace("Duplex to fourplex", "Duplex to 4-plex").replace("Apartment building", "Apartments") : t;
     const m = {t: 6, r: 24, b: 28, l: narrow ? 112 : 210};
     const iw = w - m.l - m.r, ih = h - m.t - m.b;
