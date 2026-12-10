@@ -76,6 +76,7 @@ h2{margin:0;font-size:clamp(17px,1.2vw,19px);line-height:1.25;font-weight:700}
 .zreset{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px;font:inherit;font-size:13px;font-weight:600;color:var(--ink);background:#fff;border:1px solid var(--control);border-radius:16px;box-shadow:0 1px 3px rgba(40,40,40,.12);cursor:pointer}
 .zoom-hint{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:8px 14px;border-radius:8px;background:rgba(40,40,40,.86);color:#fff;font-size:14px;font-weight:600;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .2s}
 .zoom-hint.show{opacity:1}
+.map-note{margin:2px 0 0;font-size:12.5px;line-height:1.45;color:var(--ink-2);max-width:72ch}
 /* 10,000 parcel edges are the slow part of a zoom, so they rest while the map moves */
 #map svg.zooming .parcels{stroke:none}
 #share{height:300px}

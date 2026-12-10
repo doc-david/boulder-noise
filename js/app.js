@@ -267,17 +267,18 @@ function init(D) {
     }
     // the manufactured-home park is not counted anywhere: the city logs all its calls to one street address
     let pkG = null;
+    document.getElementById("map-note").hidden = !pn;   // the note explains the park's *, so it shows only when the park does
     if (pn) {
       const x = pkx, y = pky, rr = prr;
       pkG = go.append("g");
       const tipPark = e => showTip(e, "Not counted: one mobile home park", [
         {value: fmtInt(pn), label: `noise complaints, ${winLabel()}`},
-        {label: `Every call from the park is logged to one address, so they can't be tied to its ${fmtInt(D.meta.removed.park_homes)} rental homes.`, muted: true}]);
+        {label: "The city logs every call from the park to one street address, so there's no way to tell which home a complaint came from.", muted: true}]);
       pkG.append("circle").attr("class", "mark-hit").attr("cx", x).attr("cy", y).attr("r", rr).attr("fill", "#fff").attr("stroke", C.ink)
         .attr("stroke-width", 1.5).attr("stroke-dasharray", "2.5 2").on("pointermove", tipPark).on("pointerleave", hideTip);
       const ann = pkG.append("g").attr("pointer-events", "none");
       const lead = ann.append("line").attr("stroke", C.ink).attr("stroke-width", 1);
-      const t1 = ann.append("text").attr("class", "area-label").attr("font-size", small ? 11 : 12).attr("fill", C.ink).text(small ? `${fmtInt(pn)} not counted` : `Not counted: ${fmtInt(pn)} complaints`);
+      const t1 = ann.append("text").attr("class", "area-label").attr("font-size", small ? 11 : 12).attr("fill", C.ink).text(small ? `${fmtInt(pn)} not counted*` : `Not counted: ${fmtInt(pn)} complaints*`);   // the * points to the note under the map
       const t2 = ann.append("text").attr("class", "area-rate").attr("font-size", 12).attr("fill", C.ink).text(small ? "" : "from one mobile home park");
       const spots = [[1, -1], [1, 1], [-1, -1], [-1, 1], [1, 0], [-1, 0]];
       let pick = spots[0];
