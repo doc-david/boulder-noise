@@ -134,11 +134,32 @@ function init(D) {
     : state.period !== "custom" ? PERIODS.find(p => p.key === state.period).label.toLowerCase()
     : `${fmtShort(dayDate(state.d0))} to ${fmtShort(dayDate(state.d1))}`;
 
+  // ---------- map zoom: corner buttons, pinch, Ctrl or ⌘ + scroll, drag to pan, and a glide to a picked area
+  const ZMAX = 16, reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches, dur = ms => reduceMotion ? 0 : ms;
+  let zk = 1, zc = null, zoomTo = null, MZ = null;   // the scale and centre (in map coordinates) survive redraws and resizes
+  const zin = document.getElementById("z-in"), zout = document.getElementById("z-out"), zreset = document.getElementById("z-reset");
+  const zoomBy = f => { if (MZ) MZ.svg.transition().duration(dur(300)).call(MZ.zoom.scaleBy, f); };
+  zin.addEventListener("click", () => zoomBy(2));
+  zout.addEventListener("click", () => zoomBy(.5));
+  zreset.addEventListener("click", () => { zin.focus(); if (MZ) MZ.svg.transition().duration(dur(500)).call(MZ.zoom.transform, d3.zoomIdentity); });
+  function zoomButtons() {
+    zin.setAttribute("aria-disabled", String(zk >= ZMAX - 1e-6));
+    zout.setAttribute("aria-disabled", String(zk <= 1.001));
+    zreset.hidden = zk <= 1.001;
+  }
+  // plain scrolling keeps scrolling the page, so a short hint says how to zoom
+  const hint = document.getElementById("zoom-hint"), mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+  let hintT;
+  const showHint = text => { hint.textContent = text; hint.classList.add("show"); clearTimeout(hintT); hintT = setTimeout(() => hint.classList.remove("show"), 1400); };
+  const mapWrap = document.querySelector(".map-wrap");
+  mapWrap.addEventListener("wheel", e => { if (!e.ctrlKey && !e.metaKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) showHint(mac ? "Pinch or ⌘ + scroll to zoom" : "Ctrl + scroll to zoom"); }, {passive: true});
+  mapWrap.addEventListener("touchstart", e => { if (e.touches.length === 1 && zk > 1.001 && e.target.closest("svg")) showHint("Use two fingers to move the map"); }, {passive: true});
+
   // ---------- filters
   const sel = document.getElementById("area");
   for (const a of areas) { const o = document.createElement("option"); o.value = a.id; o.textContent = a.short; sel.append(o); }
   sel.value = state.area;
-  sel.addEventListener("change", () => { state.area = +sel.value; update(); });
+  sel.addEventListener("change", () => { state.area = +sel.value; zoomTo = state.area; update(); });
   const chipBox = document.getElementById("periods");
   for (const p of PERIODS) {
     const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = p.label; b.dataset.key = p.key;
@@ -164,7 +185,7 @@ function init(D) {
     if (moveBrush) syncBrush();
     update(false);
   }
-  function selectArea(id) { state.area = id; sel.value = id; update(); }
+  function selectArea(id) { state.area = id; sel.value = id; zoomTo = id; update(); }
 
   function areaCounts() { const n = new Array(nA).fill(0); for (const c of calls) if (inWin(c)) n[c.area]++; return n; }
 
@@ -177,12 +198,12 @@ function init(D) {
     return {svg, w, h};
   }
 
-  // ---------- map: complaints per 100 rental units, with an optional dot per property
+  // ---------- map: complaints per 100 rental units, with every licensed rental's parcel on demand
   const geo = D.geo;
   const LABEL_NUDGE = {"CU campus area": [10, 2], "Central Boulder": [-6, -10], "Crossroads": [8, 0], "East Boulder": [6, 0]};
   function drawMap() {
     const {svg, w, h} = frame("map");
-    svg.selectAll("*").remove();
+    svg.interrupt().selectAll("*").remove();
     const small = w < 520 || h < 520, pad = 12;   // a small map gets short names, so the labels fit
     const proj = d3.geoIdentity().reflectY(true).fitExtent([[pad, pad], [w - pad, h - pad]], geo);
     const path = d3.geoPath(proj);
@@ -193,11 +214,12 @@ function init(D) {
     drawMapLegend(step);
     const per = new Map();   // complaints in the chosen dates, per property
     for (const c of calls) if (inWin(c)) { const k = keyOf(c.prop); per.set(k, (per.get(k) || 0) + 1); }
-    const g = svg.append("g");
-    let near = null;   // with the property layer on, shows the marked property under the pointer instead of the area
-    g.selectAll("path.area").data(geo.features).join("path").attr("class", "area mark-hit")
+    const gz = svg.append("g");   // zooms: areas, parcels, the chosen area's outline (strokes keep their width)
+    const go = svg.append("g");   // keeps its size and follows the zoom: labels, rings, the park note
+    let near = null, onZoom = null;   // with the property layer on, near() shows the marked property under the pointer
+    gz.selectAll("path.area").data(geo.features).join("path").attr("class", "area mark-hit")
       .attr("d", path).attr("fill", f => n[f.properties.id] ? scale(rate[f.properties.id]) : ZERO).attr("fill-opacity", state.dots ? FADE : 1)
-      .attr("stroke", "#fff").attr("stroke-width", 1.5)
+      .attr("stroke", "#fff").attr("stroke-width", 1.5).attr("vector-effect", "non-scaling-stroke")
       .on("click", (e, f) => selectArea(f.properties.id))
       .on("pointermove", (e, f) => {
         if (near && near(e)) return;
@@ -205,20 +227,20 @@ function init(D) {
           {value: fmt1(rate[a.id]), label: "complaints per 100 rental units"},
           {value: fmtInt(n[a.id]), label: `complaints, ${winLabel()}`},
           {value: fmtInt(a.units), label: "licensed rental units", muted: true},
-          {label: "Click to pick this area", muted: true}]); })
+          {label: "Click to pick this area and zoom in", muted: true}]); })
       .on("pointerleave", () => { if (near) near(null); hideTip(); });
     // every licensed rental's parcel, with the ones that had complaints in the chosen dates marked
-    if (state.dots && PAR) near = drawProperties(g, path, proj, per, w);
+    if (state.dots && PAR) ({near, onZoom} = drawProperties(gz, go, path, proj, per, w));
     drawPropLegend(per);
     // the chosen area gets a dark outline
     const fs = geo.features.find(f => f.properties.id === state.area);
-    g.append("path").attr("d", path(fs)).attr("fill", "none").attr("stroke", "#fff").attr("stroke-width", 6).attr("pointer-events", "none");
-    g.append("path").attr("d", path(fs)).attr("fill", "none").attr("stroke", C.ink).attr("stroke-width", 3).attr("pointer-events", "none");
+    gz.append("path").attr("d", path(fs)).attr("fill", "none").attr("stroke", "#fff").attr("stroke-width", 6).attr("vector-effect", "non-scaling-stroke").attr("pointer-events", "none");
+    gz.append("path").attr("d", path(fs)).attr("fill", "none").attr("stroke", C.ink).attr("stroke-width", 3).attr("vector-effect", "non-scaling-stroke").attr("pointer-events", "none");
     document.getElementById("map").setAttribute("aria-label", state.dots
       ? "Map of Boulder's ten subcommunities with every licensed rental's parcel in gray and the ones with noise complaints in rust, over faded area colors. The numbers are in the map table and the property table."
       : "Map of Boulder's ten subcommunities shaded by noise complaints per 100 rental units. The numbers are in the map table.");
     // area names and rates: the Hill first, then each label takes the nearest spot that clears the ones already placed
-    const lab = g.append("g"), placed = [];
+    const lab = go.append("g"), placed = [], labs = [];
     const hit = (b, o) => b.x < o.x + o.w && o.x < b.x + b.w && b.y < o.y + o.h && o.y < b.y + b.h;
     // the park's ring (drawn below) is an obstacle the area labels must clear
     const pk = D.meta.park, pn = pk.days.filter(d => d >= state.d0 && d <= state.d1).length, prr = 7;
@@ -240,17 +262,20 @@ function init(D) {
         if (!placed.some(o => hit(box, o))) break;
       }
       L.attr("transform", `translate(${x + dx + box.ox},${y + dy + box.oy})`);
+      labs.push({L, x, y, ox: dx + box.ox, oy: dy + box.oy});
       placed.push(box);
     }
     // the manufactured-home park is not counted anywhere: the city logs all its calls to one street address
+    let pkG = null;
     if (pn) {
       const x = pkx, y = pky, rr = prr;
+      pkG = go.append("g");
       const tipPark = e => showTip(e, "Not counted: one mobile home park", [
         {value: fmtInt(pn), label: `noise complaints, ${winLabel()}`},
         {label: `Every call from the park is logged to one address, so they can't be tied to its ${fmtInt(D.meta.removed.park_homes)} rental homes.`, muted: true}]);
-      g.append("circle").attr("class", "mark-hit").attr("cx", x).attr("cy", y).attr("r", rr).attr("fill", "#fff").attr("stroke", C.ink)
+      pkG.append("circle").attr("class", "mark-hit").attr("cx", x).attr("cy", y).attr("r", rr).attr("fill", "#fff").attr("stroke", C.ink)
         .attr("stroke-width", 1.5).attr("stroke-dasharray", "2.5 2").on("pointermove", tipPark).on("pointerleave", hideTip);
-      const ann = g.append("g").attr("pointer-events", "none");
+      const ann = pkG.append("g").attr("pointer-events", "none");
       const lead = ann.append("line").attr("stroke", C.ink).attr("stroke-width", 1);
       const t1 = ann.append("text").attr("class", "area-label").attr("font-size", small ? 11 : 12).attr("fill", C.ink).text(small ? `${fmtInt(pn)} not counted` : `Not counted: ${fmtInt(pn)} complaints`);
       const t2 = ann.append("text").attr("class", "area-rate").attr("font-size", 12).attr("fill", C.ink).text(small ? "" : "from one mobile home park");
@@ -274,7 +299,31 @@ function init(D) {
       if (sy) lead.attr("x1", x + sx * rr * .72).attr("y1", y + sy * rr * .72).attr("x2", tx - sx * 4).attr("y2", sy < 0 ? ty + 10 : ty - 10);
       else lead.remove();
     }
-    g.selectAll(".hover-ring").raise();
+    go.selectAll(".hover-ring").raise();
+    // zoom: the areas scale, while labels, rings and the park note move with them at their own size
+    const ext = [[0, 0], [w, h]];
+    const zoom = d3.zoom().scaleExtent([1, ZMAX]).extent(ext).translateExtent(ext).clickDistance(4)
+      .filter(e => e.type === "wheel" ? e.ctrlKey || e.metaKey : e.type === "touchstart" ? e.touches.length > 1 : !e.button && !e.ctrlKey)
+      .wheelDelta(e => -e.deltaY * (e.deltaMode === 1 ? .05 : e.deltaMode ? 1 : .002) * (e.ctrlKey && Math.abs(e.deltaY) < 50 ? 10 : 2))
+      .on("zoom", e => {
+        const t = e.transform;
+        gz.attr("transform", t);
+        for (const l of labs) l.L.attr("transform", `translate(${t.applyX(l.x) + l.ox},${t.applyY(l.y) + l.oy})`);
+        if (pkG) pkG.attr("transform", `translate(${t.applyX(pkx) - pkx},${t.applyY(pky) - pky})`);
+        if (onZoom) onZoom(t);
+        zk = t.k; zc = t.k > 1.001 ? proj.invert(t.invert([w / 2, h / 2])) : null;
+        zoomButtons();
+      })
+      .on("start", () => svg.classed("zooming", true)).on("end", () => svg.classed("zooming", false));   // parcel edges rest while the map moves
+    svg.call(zoom).on("dblclick.zoom", null);
+    svg.call(zoom.transform, zc ? zoom.constrain()(d3.zoomIdentity.translate(w / 2 - zk * proj(zc)[0], h / 2 - zk * proj(zc)[1]).scale(zk), ext, ext) : d3.zoomIdentity);
+    MZ = {svg, zoom};
+    if (zoomTo !== null) {   // glide in to the area someone just picked
+      const [[x0, y0], [x1, y1]] = path.bounds(geo.features.find(f => f.properties.id === zoomTo));
+      const k = Math.max(1, Math.min(ZMAX, .86 / Math.max((x1 - x0) / w, (y1 - y0) / h)));
+      zoomTo = null;
+      svg.transition().duration(dur(750)).call(zoom.transform, zoom.constrain()(d3.zoomIdentity.translate(w / 2 - k * (x0 + x1) / 2, h / 2 - k * (y0 + y1) / 2).scale(k), ext, ext));
+    }
     setTable("map-table", `Noise complaints by area, ${winLabel()} (one mobile home park not counted)`, ["Area", "Complaints", "Rental units", "Per 100 units"],
       areas.map(a => [a.short, fmtInt(n[a.id]), fmtInt(a.units), fmt1(rate[a.id])]));
     const withC = new Array(nA).fill(0), loneC = new Array(nA).fill(0);
@@ -284,27 +333,34 @@ function init(D) {
       areas.map(a => [a.short, fmtInt(a.properties), fmtInt(withC[a.id]), fmtInt(loneC[a.id])]));
   }
   // the property layer: parcels have no pointer events, so the area under the pointer asks near() for a marked property
-  function drawProperties(g, path, proj, per, w) {
+  function drawProperties(gz, go, path, proj, per, w) {
     const marked = [], lone = [];
     for (const [k, v] of per) (k[0] === "s" ? marked : lone).push({k, v, i: +k.slice(1)});
-    const L = g.append("g").attr("pointer-events", "none");
-    L.append("path").attr("d", path(PAR.all)).attr("fill", PARCEL).attr("stroke", PARCEL).attr("stroke-width", .6).attr("stroke-linejoin", "round");
+    const L = gz.append("g").attr("pointer-events", "none");
+    L.append("path").attr("class", "parcels").attr("d", path(PAR.all)).attr("fill", PARCEL).attr("stroke", PARCEL).attr("stroke-width", .6).attr("stroke-linejoin", "round").attr("vector-effect", "non-scaling-stroke");
     // a 1 px edge in the same rust keeps the smallest marked parcels visible at city scale
-    L.append("path").attr("d", path({type: "MultiPolygon", coordinates: marked.flatMap(d => PAR.sites[d.i].flatMap(s => PAR.shapes[s].map(r => [r])))}))
-      .attr("fill", MARKED).attr("stroke", MARKED).attr("stroke-width", 1.2).attr("stroke-linejoin", "round");
+    L.append("path").attr("class", "parcels").attr("d", path({type: "MultiPolygon", coordinates: marked.flatMap(d => PAR.sites[d.i].flatMap(s => PAR.shapes[s].map(r => [r])))}))
+      .attr("fill", MARKED).attr("stroke", MARKED).attr("stroke-width", 1.2).attr("stroke-linejoin", "round").attr("vector-effect", "non-scaling-stroke");
     const pts = lone.map(d => ({...d, xy: proj(D.props[d.i])}));
     // small rings, so these few addresses don't outweigh the parcels on a phone-sized map
-    L.selectAll("circle").data(pts).join("circle").attr("cx", d => d.xy[0]).attr("cy", d => d.xy[1]).attr("r", Math.max(2, Math.min(2.75, w / 240)))
+    const rings = go.append("g").attr("pointer-events", "none").selectAll("circle").data(pts).join("circle")
+      .attr("cx", d => d.xy[0]).attr("cy", d => d.xy[1]).attr("r", Math.max(2, Math.min(2.75, w / 240)))
       .attr("fill", "#fff").attr("stroke", MARKED).attr("stroke-width", w < 520 ? 1.2 : 1.5);
     const targets = marked.map(d => ({...d, xy: proj(PAR.xy[d.i])})).concat(pts);
     const del = d3.Delaunay.from(targets, d => d.xy[0], d => d.xy[1]);
-    const ring = g.append("circle").attr("class", "hover-ring").attr("r", 8).attr("fill", "none").attr("stroke", C.ink).attr("stroke-width", 2)
+    const ring = go.append("circle").attr("class", "hover-ring").attr("r", 8).attr("fill", "none").attr("stroke", C.ink).attr("stroke-width", 2)
       .attr("pointer-events", "none").attr("opacity", 0);
-    return e => {
-      if (!e || !targets.length) { ring.attr("opacity", 0); return false; }
-      const [x, y] = d3.pointer(e, g.node()), d = targets[del.find(x, y)];
-      if (Math.hypot(d.xy[0] - x, d.xy[1] - y) > 12) { ring.attr("opacity", 0); return false; }
-      ring.attr("cx", d.xy[0]).attr("cy", d.xy[1]).attr("opacity", 1);
+    let tz = d3.zoomIdentity, cur = null;
+    const onZoom = t => {
+      tz = t;
+      rings.attr("cx", d => t.applyX(d.xy[0])).attr("cy", d => t.applyY(d.xy[1]));
+      if (cur) ring.attr("cx", t.applyX(cur.xy[0])).attr("cy", t.applyY(cur.xy[1]));
+    };
+    const near = e => {
+      if (!e || !targets.length) { ring.attr("opacity", 0); cur = null; return false; }
+      const [x, y] = d3.pointer(e, gz.node()), d = targets[del.find(x, y)];   // in map coordinates, so the reach is 12 px at any zoom
+      if (Math.hypot(d.xy[0] - x, d.xy[1] - y) * tz.k > 12) { ring.attr("opacity", 0); cur = null; return false; }
+      cur = d; ring.attr("cx", tz.applyX(d.xy[0])).attr("cy", tz.applyY(d.xy[1])).attr("opacity", 1);
       const onLicense = d.k[0] === "s";
       showTip(e, onLicense ? "One rental property" : "Address with no current license", [
         {value: fmtInt(d.v), label: `noise complaint${d.v === 1 ? "" : "s"}, ${winLabel()}`, color: MARKED, shape: onLicense ? "square" : "ring"},
@@ -312,6 +368,7 @@ function init(D) {
         {label: areas[keyArea.get(d.k)].short, muted: true}]);
       return true;
     };
+    return {near, onZoom};
   }
   function drawPropLegend(per) {
     const box = document.getElementById("prop-legend");
@@ -359,7 +416,7 @@ function init(D) {
         {value: `${fmt1(r.c)}%`, label: `of Boulder's complaints, ${winLabel()}`, color: GROUP_COLOR[r.a.group], shape: "circle"},
         {value: `${fmt1(r.u)}%`, label: "of its licensed rental units", color: C.ink2, shape: "ring"},
         {value: fmtInt(n[r.a.id]), label: "complaints", muted: true},
-        {label: "Click to pick this area", muted: true}]))
+        {label: "Click to pick this area and zoom the map to it", muted: true}]))
       .on("pointerleave", hideTip);
     row.append("rect").attr("x", -m.l).attr("width", w).attr("height", y.bandwidth()).attr("fill", r => r.a.id === state.area ? C.band : "transparent");
     row.append("text").attr("x", -10).attr("y", cy).attr("dy", "0.35em").attr("text-anchor", "end")

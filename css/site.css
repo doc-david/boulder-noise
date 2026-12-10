@@ -58,10 +58,26 @@ h2{margin:0;font-size:clamp(17px,1.2vw,19px);line-height:1.25;font-weight:700}
 /* figures */
 .fig{position:relative;width:100%}
 .fig>svg{display:block;width:100%;height:100%;overflow:visible}
-#map{flex:1 1 0;min-height:380px}
-#map>svg{position:absolute;inset:0}
+.map-wrap{position:relative;flex:1 1 0;min-height:380px}
+#map{position:absolute;inset:0}
+/* zoomed areas stay inside the card; one finger still scrolls the page, two fingers pinch or move the map */
+#map>svg{position:absolute;inset:0;overflow:hidden;touch-action:pan-x pan-y}
 /* one column between phone and desktop: a taller map, so the area labels have room */
-@media (min-width:560px) and (max-width:1099px){#map{min-height:clamp(460px,70vw,640px)}}
+@media (min-width:560px) and (max-width:1099px){.map-wrap{min-height:clamp(460px,70vw,640px)}}
+/* zoom controls sit in the map's empty lower right corner */
+.zoom{position:absolute;right:8px;bottom:8px;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.zpair{display:flex;flex-direction:column;background:#fff;border:1px solid var(--control);border-radius:8px;box-shadow:0 1px 3px rgba(40,40,40,.12)}
+.zbtn{display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;border-radius:7px;background:transparent;color:var(--ink);cursor:pointer}
+.zbtn+.zbtn{border-top:1px solid var(--rule);border-radius:0 0 7px 7px}
+.zbtn:first-child{border-radius:7px 7px 0 0}
+.zbtn:hover,.zreset:hover{background:var(--hover)}
+.zbtn[aria-disabled="true"]{color:#bdb8b3;cursor:default;background:transparent}
+.zbtn:focus-visible{outline-offset:-3px}
+.zreset{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px;font:inherit;font-size:13px;font-weight:600;color:var(--ink);background:#fff;border:1px solid var(--control);border-radius:16px;box-shadow:0 1px 3px rgba(40,40,40,.12);cursor:pointer}
+.zoom-hint{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:8px 14px;border-radius:8px;background:rgba(40,40,40,.86);color:#fff;font-size:14px;font-weight:600;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .2s}
+.zoom-hint.show{opacity:1}
+/* 10,000 parcel edges are the slow part of a zoom, so they rest while the map moves */
+#map svg.zooming .parcels{stroke:none}
 #share{height:300px}
 #type{height:236px}
 .axis text{font-family:var(--font);font-size:12px;fill:var(--ink-2);font-variant-numeric:tabular-nums}

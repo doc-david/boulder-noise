@@ -42,7 +42,17 @@
     </div>
     <div class="legend" id="map-legend" aria-hidden="true"></div>
     <div class="legend" id="prop-legend" aria-hidden="true" hidden></div>
-    <div class="fig" id="map" role="img" aria-label="Map of Boulder's ten subcommunities shaded by noise complaints per 100 rental units. The numbers are in the map table."></div>
+    <div class="map-wrap">
+      <div class="fig" id="map" role="img" aria-label="Map of Boulder's ten subcommunities shaded by noise complaints per 100 rental units. The numbers are in the map table."></div>
+      <div class="zoom" role="group" aria-label="Zoom the map">
+        <button type="button" class="zreset" id="z-reset" hidden><svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14"><path d="M2.5 5.5V2.5h3M11.5 8.5v3h-3M2.5 2.5l3.5 3.5M11.5 11.5L8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>All of Boulder</button>
+        <div class="zpair">
+          <button type="button" class="zbtn" id="z-in" aria-label="Zoom in"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14"><path d="M7 2v10M2 7h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></path></svg></button>
+          <button type="button" class="zbtn" id="z-out" aria-label="Zoom out"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14"><path d="M2 7h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></path></svg></button>
+        </div>
+      </div>
+      <div class="zoom-hint" id="zoom-hint" aria-hidden="true"></div>
+    </div>
   </section>
 
   <section class="panel p-share" aria-labelledby="share-h">
