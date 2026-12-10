@@ -9,18 +9,31 @@ const RAMP = ["#fece97", "#f6af58", "#f18230", "#d6622a", "#ae4b2a"];   // the o
 const ZERO = "#ece8e4";
 const GROUP_NAME = {hill: "University Hill", campus: "CU campus area", rest: "Rest of Boulder"};
 const GROUP_COLOR = {hill: C.hill, campus: C.campus, rest: C.rest};
+const SHAPE = {hill: "circle", campus: "square", rest: "triangle"};   // the building-type chart's symbols, also used in its tooltip
 const GROUPS = ["hill", "campus", "rest"];
 const TYPE_ORDER = ["Duplex to fourplex", "Single-family house", "Sorority, fraternity or co-op", "Condo", "Apartment building", "Townhome"];
 const fmt1 = d3.format(".1f"), fmtInt = d3.format(","), pct = v => `${Math.round(v)}%`;
 const fmtDay = d3.timeFormat("%a, %b %-d, %Y"), fmtShort = d3.timeFormat("%b %-d"), fmtMonth = d3.timeFormat("%b"), fmtLong = d3.timeFormat("%b %-d, %Y");
 
 const tip = document.getElementById("tip");
+// The same symbol the chart draws, so a tooltip row matches its mark: circle, square, triangle, or ring.
+function tipSymbol(shape, color) {
+  const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("class", "t-sym"); svg.setAttribute("width", "14"); svg.setAttribute("height", "14"); svg.setAttribute("aria-hidden", "true");
+  const el = document.createElementNS(ns, shape === "square" ? "rect" : shape === "triangle" ? "path" : "circle");
+  const at = {circle: {cx: 7, cy: 7, r: 5.5, fill: color}, ring: {cx: 7, cy: 7, r: 4.5, fill: "#fff", stroke: color, "stroke-width": 2},
+              square: {x: 1.5, y: 1.5, width: 11, height: 11, fill: color}, triangle: {d: "M7 1.5 L12.8 12 L1.2 12 Z", fill: color}}[shape];
+  for (const [k, v] of Object.entries(at)) el.setAttribute(k, v);
+  svg.append(el);
+  return svg;
+}
 function showTip(event, title, rows) {
   tip.replaceChildren();
   const t = document.createElement("div"); t.className = "t-title"; t.textContent = title; tip.append(t);
   for (const r of rows) {
     const row = document.createElement("div"); row.className = "t-row";
-    if (r.color) { const k = document.createElement("span"); k.className = "t-key"; k.style.background = r.color; row.append(k); }
+    if (r.shape) row.append(tipSymbol(r.shape, r.color));
+    else if (r.color) { const k = document.createElement("span"); k.className = "t-key"; k.style.background = r.color; row.append(k); }
     if (r.value !== undefined) { const b = document.createElement("b"); b.textContent = r.value; row.append(b); }
     const s = document.createElement("span"); s.textContent = r.label; if (r.muted) s.className = "t-muted"; row.append(s);
     tip.append(row);
@@ -269,8 +282,8 @@ function init(D) {
     const row = g.selectAll("g.row").data(rows).join("g").attr("class", "row mark-hit").attr("transform", r => `translate(0,${y(r.a.id)})`)
       .on("click", (e, r) => selectArea(r.a.id))
       .on("pointermove", (e, r) => showTip(e, r.a.short, [
-        {value: `${fmt1(r.c)}%`, label: `of Boulder's complaints, ${winLabel()}`, color: GROUP_COLOR[r.a.group]},
-        {value: `${fmt1(r.u)}%`, label: "of its licensed rental units", color: C.ink2},
+        {value: `${fmt1(r.c)}%`, label: `of Boulder's complaints, ${winLabel()}`, color: GROUP_COLOR[r.a.group], shape: "circle"},
+        {value: `${fmt1(r.u)}%`, label: "of its licensed rental units", color: C.ink2, shape: "ring"},
         {value: fmtInt(n[r.a.id]), label: "complaints", muted: true},
         {label: "Click to pick this area", muted: true}]))
       .on("pointerleave", hideTip);
@@ -459,7 +472,7 @@ function init(D) {
       .attr("d", p => d3.symbol(sym[p.grp], p.grp === selGroup ? 150 : 110)())
       .attr("fill", p => GROUP_COLOR[p.grp]).attr("stroke", p => p.grp === selGroup ? C.ink : "#fff").attr("stroke-width", p => p.grp === selGroup ? 1.5 : 2)
       .on("pointermove", (e, p) => showTip(e, `${p.t} · ${GROUP_NAME[p.grp]}`, [
-        {value: fmt1(p.r), label: "complaints per 100 rental units", color: GROUP_COLOR[p.grp]},
+        {value: fmt1(p.r), label: "complaints per 100 rental units", color: GROUP_COLOR[p.grp], shape: SHAPE[p.grp]},
         {value: fmtInt(p.k), label: `complaints, ${winLabel()}`},
         {value: fmtInt(p.u), label: "licensed rental units", muted: true}]))
       .on("pointerleave", hideTip);

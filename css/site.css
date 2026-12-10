@@ -84,4 +84,5 @@ h2{margin:0;font-size:clamp(17px,1.2vw,19px);line-height:1.25;font-weight:700}
 .tip .t-row{display:flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums}
 .tip .t-row b{font-weight:700}
 .tip .t-key{width:14px;height:3px;border-radius:2px;flex:none}
+.tip .t-sym{flex:none;display:block}
 .tip .t-muted{color:var(--ink-2)}
