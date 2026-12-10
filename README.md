@@ -13,7 +13,7 @@ Made by David Doctor for INFO 4602, Information Visualization, at CU Boulder in 
 - Subcommunity boundaries: [City of Boulder Open Data](https://open-data.bouldercolorado.gov/datasets/4c229a05bd43497ea038b2d6e8685132)
 - Class dates and breaks: [CU Boulder registrar](https://www.colorado.edu/registrar/node/8)
 
-`data/site-data.json` is built by a separate pipeline that aggregates those files. It holds no street addresses.
+`data/site-data.json` and `data/parcels.json` are built by a separate pipeline from those files. Neither holds street addresses.
 
 ## Files
 
@@ -21,6 +21,7 @@ Made by David Doctor for INFO 4602, Information Visualization, at CU Boulder in 
 - `css/site.css`: the styles
 - `js/app.js`: the charts, filters and screen-reader tables
 - `data/site-data.json`: the data the page reads
+- `data/parcels.json`: every licensed rental's parcel, loaded when "Show each property" is turned on
 - `vendor/d3.v7.9.0.min.js`: D3, served from this repo
 
 The page loads its data with `fetch`, so to run it locally, serve the folder (`python -m http.server 8000`) and open http://localhost:8000.

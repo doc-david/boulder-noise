@@ -12,6 +12,7 @@
   --font:"Public Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
 }
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--font);overflow-x:clip;-webkit-font-smoothing:antialiased}
 a{color:var(--accent)}a:hover{color:#7f3520}
 :focus-visible{outline:3px solid var(--focus);outline-offset:2px}

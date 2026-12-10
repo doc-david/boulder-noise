@@ -7,13 +7,16 @@
 const C = {ink: "#282828", ink2: "#646464", hill: "#a2452a", campus: "#f5943b", rest: "#a39e99", band: "#f6f4f2", axis: "#d6d1cc"};
 const RAMP = ["#fece97", "#f6af58", "#f18230", "#d6622a", "#ae4b2a"];   // the original map legend, light to dark
 const ZERO = "#ece8e4";
+// "Show each property": every licensed rental's parcel in gray, the ones with complaints in the Hill's rust, the area
+// colors faded behind them (gray against rust passes the dataviz validator for color-vision deficiency and full color)
+const PARCEL = "#8a8580", MARKED = C.hill, FADE = .2;
 const GROUP_NAME = {hill: "University Hill", campus: "CU campus area", rest: "Rest of Boulder"};
 const GROUP_COLOR = {hill: C.hill, campus: C.campus, rest: C.rest};
 const SHAPE = {hill: "circle", campus: "square", rest: "triangle"};   // the building-type chart's symbols, also used in its tooltip
 const GROUPS = ["hill", "campus", "rest"];
 const TYPE_ORDER = ["Duplex to fourplex", "Single-family house", "Sorority, fraternity or co-op", "Condo", "Apartment building", "Townhome"];
 const fmt1 = d3.format(".1f"), fmtInt = d3.format(","), pct = v => `${Math.round(v)}%`;
-const fmtDay = d3.timeFormat("%a, %b %-d, %Y"), fmtShort = d3.timeFormat("%b %-d"), fmtMonth = d3.timeFormat("%b"), fmtLong = d3.timeFormat("%b %-d, %Y");
+const fmtDay = d3.timeFormat("%a, %b %-d, %Y"), fmtShort = d3.timeFormat("%b %-d"), fmtMonth = d3.timeFormat("%b"), fmtYear = d3.timeFormat("%Y"), fmtLong = d3.timeFormat("%b %-d, %Y");
 
 const tip = document.getElementById("tip");
 // The same symbol the chart draws, so a tooltip row matches its mark: circle, square, triangle, or ring.
@@ -79,7 +82,26 @@ function init(D) {
   const totalUnits = d3.sum(areas, a => a.units);
   const calls = D.calls.map(c => ({day: c[0], area: c[1], type: D.types[c[2]], prop: c[3], group: areas[c[1]].group}));
   const colorOf = a => a.group === "rest" ? C.ink : GROUP_COLOR[a.group];
-  const PROP_MAX = d3.max(d3.rollup(calls, v => v.length, c => c.prop).values());
+
+  // Properties: the parcels licensed at a street address (addresses that share a parcel are one property). The few
+  // complaint addresses with no current license keep a ring where the city logged the calls. keyOf groups complaints by property.
+  const keyOf = p => D.props_site[p] >= 0 ? `s${D.props_site[p]}` : `p${p}`;
+  const keyArea = new Map(), keyType = new Map();
+  for (const c of calls) {
+    const k = keyOf(c.prop); keyArea.set(k, c.area);
+    const t = keyType.get(k) || new Map(); t.set(c.type, (t.get(c.type) || 0) + 1); keyType.set(k, t);
+  }
+  for (const [k, t] of keyType) keyType.set(k, [...t].sort((p, q) => q[1] - p[1])[0][0]);   // the building type most of its calls list
+  let PAR = null, parLoad = null;
+  function loadParcels() {
+    if (!parLoad) parLoad = fetch("data/parcels.json").then(r => r.json()).then(P => {
+      const [X0, Y0] = P.origin;
+      const ring = flat => { const out = []; let x = X0, y = Y0; for (let i = 0; i < flat.length; i += 2) { x += flat[i]; y += flat[i + 1]; out.push([x, y]); } out.push(out[0]); return out; };
+      const shapes = P.shapes.map(rl => rl.map(ring));
+      PAR = {shapes, sites: P.sites, xy: P.site_xy, all: {type: "MultiPolygon", coordinates: shapes.flatMap(rl => rl.map(r => [r]))}};
+    });
+    return parLoad;
+  }
 
   // The headline is computed from the same data as the charts, so the two can't disagree.
   const hillCalls = calls.filter(c => c.area === hillId).length;
@@ -128,7 +150,14 @@ function init(D) {
   custom.innerHTML = '<span></span><svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10"><path d="M1 1l8 8M9 1l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg>';
   custom.addEventListener("click", () => { setPeriod("all", 0, nDays - 1, true); chipBox.firstChild.focus(); });
   chipBox.append(custom);
-  document.getElementById("dots").addEventListener("change", e => { state.dots = e.target.checked; drawMap(); });
+  document.getElementById("dots").addEventListener("change", e => {
+    state.dots = e.target.checked;
+    drawMap();
+    if (state.dots && !PAR) loadParcels().then(drawMap).catch(err => {
+      parLoad = null; console.error(err);
+      document.getElementById("prop-legend").textContent = "The property map didn't load. Try the switch again.";
+    });
+  });
   function setPeriod(key, d0, d1, moveBrush) {
     state.period = key; state.d0 = d0; state.d1 = d1;
     if (moveBrush) syncBrush();
@@ -161,35 +190,32 @@ function init(D) {
     const step = niceStep((d3.max(rate) || 1) / RAMP.length);
     const scale = d3.scaleQuantize().domain([0, step * RAMP.length]).range(RAMP);
     drawMapLegend(step);
+    const per = new Map();   // complaints in the chosen dates, per property
+    for (const c of calls) if (inWin(c)) { const k = keyOf(c.prop); per.set(k, (per.get(k) || 0) + 1); }
     const g = svg.append("g");
+    let near = null;   // with the property layer on, shows the marked property under the pointer instead of the area
     g.selectAll("path.area").data(geo.features).join("path").attr("class", "area mark-hit")
-      .attr("d", path).attr("fill", f => n[f.properties.id] ? scale(rate[f.properties.id]) : ZERO)
+      .attr("d", path).attr("fill", f => n[f.properties.id] ? scale(rate[f.properties.id]) : ZERO).attr("fill-opacity", state.dots ? FADE : 1)
       .attr("stroke", "#fff").attr("stroke-width", 1.5)
       .on("click", (e, f) => selectArea(f.properties.id))
-      .on("pointermove", (e, f) => { const a = areas[f.properties.id]; showTip(e, a.short, [
+      .on("pointermove", (e, f) => {
+        if (near && near(e)) return;
+        const a = areas[f.properties.id]; showTip(e, a.short, [
           {value: fmt1(rate[a.id]), label: "complaints per 100 rental units"},
           {value: fmtInt(n[a.id]), label: `complaints, ${winLabel()}`},
           {value: fmtInt(a.units), label: "licensed rental units", muted: true},
           {label: "Click to pick this area", muted: true}]); })
-      .on("pointerleave", hideTip);
+      .on("pointerleave", () => { if (near) near(null); hideTip(); });
+    // every licensed rental's parcel, with the ones that had complaints in the chosen dates marked
+    if (state.dots && PAR) near = drawProperties(g, path, proj, per, w);
+    drawPropLegend(per);
     // the chosen area gets a dark outline
     const fs = geo.features.find(f => f.properties.id === state.area);
     g.append("path").attr("d", path(fs)).attr("fill", "none").attr("stroke", "#fff").attr("stroke-width", 6).attr("pointer-events", "none");
     g.append("path").attr("d", path(fs)).attr("fill", "none").attr("stroke", C.ink).attr("stroke-width", 3).attr("pointer-events", "none");
-    // property dots
-    let per = null, r = null;
-    if (state.dots) {
-      per = new Map(); for (const c of calls) if (inWin(c)) per.set(c.prop, (per.get(c.prop) || 0) + 1);
-      r = d3.scaleSqrt().domain([0, PROP_MAX]).range([0, Math.min(14, w / 50)]);
-      const pts = [...per].map(([p, k]) => ({p, k, xy: proj(D.props[p])})).sort((a, b) => b.k - a.k);
-      g.append("g").selectAll("circle").data(pts).join("circle").attr("class", "mark-hit")
-        .attr("cx", d => d.xy[0]).attr("cy", d => d.xy[1]).attr("r", d => Math.max(2, r(d.k)))
-        .attr("fill", C.ink).attr("fill-opacity", .6).attr("stroke", "#fff").attr("stroke-width", 1)
-        .on("pointermove", (e, d) => showTip(e, "One rental property", [
-          {value: fmtInt(d.k), label: `noise complaint${d.k === 1 ? "" : "s"}, ${winLabel()}`},
-          {label: areas[D.props_area[d.p]].short, muted: true}]))
-        .on("pointerleave", hideTip);
-    }
+    document.getElementById("map").setAttribute("aria-label", state.dots
+      ? "Map of Boulder's ten subcommunities with every licensed rental's parcel in gray and the ones with noise complaints in rust, over faded area colors. The numbers are in the map table and the property table."
+      : "Map of Boulder's ten subcommunities shaded by noise complaints per 100 rental units. The numbers are in the map table.");
     // area names and rates: the Hill first, then each label takes the nearest spot that clears the ones already placed
     const lab = g.append("g"), placed = [];
     const hit = (b, o) => b.x < o.x + o.w && o.x < b.x + b.w && b.y < o.y + o.h && o.y < b.y + b.h;
@@ -247,8 +273,55 @@ function init(D) {
       if (sy) lead.attr("x1", x + sx * rr * .72).attr("y1", y + sy * rr * .72).attr("x2", tx - sx * 4).attr("y2", sy < 0 ? ty + 10 : ty - 10);
       else lead.remove();
     }
+    g.selectAll(".hover-ring").raise();
     setTable("map-table", `Noise complaints by area, ${winLabel()} (one mobile home park not counted)`, ["Area", "Complaints", "Rental units", "Per 100 units"],
       areas.map(a => [a.short, fmtInt(n[a.id]), fmtInt(a.units), fmt1(rate[a.id])]));
+    const withC = new Array(nA).fill(0), loneC = new Array(nA).fill(0);
+    for (const [k, v] of per) { const a = keyArea.get(k); if (k[0] === "s") withC[a]++; else loneC[a] += v; }
+    setTable("prop-table", `Licensed rental properties with noise complaints, by area, ${winLabel()}`,
+      ["Area", "Licensed rental properties", "With noise complaints", "Complaints at addresses with no current license"],
+      areas.map(a => [a.short, fmtInt(a.properties), fmtInt(withC[a.id]), fmtInt(loneC[a.id])]));
+  }
+  // the property layer: parcels have no pointer events, so the area under the pointer asks near() for a marked property
+  function drawProperties(g, path, proj, per, w) {
+    const marked = [], lone = [];
+    for (const [k, v] of per) (k[0] === "s" ? marked : lone).push({k, v, i: +k.slice(1)});
+    const L = g.append("g").attr("pointer-events", "none");
+    L.append("path").attr("d", path(PAR.all)).attr("fill", PARCEL).attr("stroke", PARCEL).attr("stroke-width", .6).attr("stroke-linejoin", "round");
+    // a 1 px edge in the same rust keeps the smallest marked parcels visible at city scale
+    L.append("path").attr("d", path({type: "MultiPolygon", coordinates: marked.flatMap(d => PAR.sites[d.i].flatMap(s => PAR.shapes[s].map(r => [r])))}))
+      .attr("fill", MARKED).attr("stroke", MARKED).attr("stroke-width", 1.2).attr("stroke-linejoin", "round");
+    const pts = lone.map(d => ({...d, xy: proj(D.props[d.i])}));
+    // small rings, so these few addresses don't outweigh the parcels on a phone-sized map
+    L.selectAll("circle").data(pts).join("circle").attr("cx", d => d.xy[0]).attr("cy", d => d.xy[1]).attr("r", Math.max(2, Math.min(2.75, w / 240)))
+      .attr("fill", "#fff").attr("stroke", MARKED).attr("stroke-width", w < 520 ? 1.2 : 1.5);
+    const targets = marked.map(d => ({...d, xy: proj(PAR.xy[d.i])})).concat(pts);
+    const del = d3.Delaunay.from(targets, d => d.xy[0], d => d.xy[1]);
+    const ring = g.append("circle").attr("class", "hover-ring").attr("r", 8).attr("fill", "none").attr("stroke", C.ink).attr("stroke-width", 2)
+      .attr("pointer-events", "none").attr("opacity", 0);
+    return e => {
+      if (!e || !targets.length) { ring.attr("opacity", 0); return false; }
+      const [x, y] = d3.pointer(e, g.node()), d = targets[del.find(x, y)];
+      if (Math.hypot(d.xy[0] - x, d.xy[1] - y) > 12) { ring.attr("opacity", 0); return false; }
+      ring.attr("cx", d.xy[0]).attr("cy", d.xy[1]).attr("opacity", 1);
+      const onLicense = d.k[0] === "s";
+      showTip(e, onLicense ? "One rental property" : "Address with no current license", [
+        {value: fmtInt(d.v), label: `noise complaint${d.v === 1 ? "" : "s"}, ${winLabel()}`, color: MARKED, shape: onLicense ? "square" : "ring"},
+        onLicense ? {label: keyType.get(d.k)} : {label: "Shown where the city logged the calls", muted: true},
+        {label: areas[keyArea.get(d.k)].short, muted: true}]);
+      return true;
+    };
+  }
+  function drawPropLegend(per) {
+    const box = document.getElementById("prop-legend");
+    box.hidden = !state.dots;
+    if (!state.dots) return;
+    box.replaceChildren();
+    if (!PAR) { box.textContent = "Loading every rental property…"; return; }
+    const key = (svg, text) => { const k = document.createElement("span"); k.className = "key"; k.innerHTML = svg; const t = document.createElement("span"); t.textContent = text; k.append(t); box.append(k); };
+    key(`<svg width="14" height="14"><rect x="1.5" y="1.5" width="11" height="11" fill="${PARCEL}"></rect></svg>`, "Licensed rental");
+    key(`<svg width="14" height="14"><rect x="1.5" y="1.5" width="11" height="11" fill="${MARKED}"></rect></svg>`, "Had noise complaints");
+    if ([...per.keys()].some(k => k[0] === "p")) key(`<svg width="14" height="14"><circle cx="7" cy="7" r="4.5" fill="#fff" stroke="${MARKED}" stroke-width="2"></circle></svg>`, "Address with no current license");
   }
   function niceStep(raw) {
     const p = Math.pow(10, Math.floor(Math.log10(raw)));
@@ -260,7 +333,7 @@ function init(D) {
     const dec = step < 1 ? (step < .1 ? 2 : 1) : (Number.isInteger(step) ? 0 : 1);
     RAMP.forEach((c, i) => {
       const k = document.createElement("span"); k.className = "key";
-      k.innerHTML = `<svg width="22" height="12"><rect width="22" height="12" fill="${c}"></rect></svg>`;
+      k.innerHTML = `<svg width="22" height="12"><rect width="22" height="12" fill="${c}" fill-opacity="${state.dots ? FADE : 1}"></rect></svg>`;   // matches the map, faded or not
       const t = document.createElement("span"); t.textContent = `${(i * step).toFixed(dec)}–${((i + 1) * step).toFixed(dec)}`; k.append(t); box.append(k);
     });
   }
@@ -324,7 +397,7 @@ function init(D) {
     const a = areas[state.area], col = colorOf(a);
     const m = {t: narrow ? 10 : 30, r: wide ? 124 : 12, b: 2, l: 40};
     const iw = w - m.l - m.r, cw = iw / nW;
-    const lineH = narrow ? 150 : 220, axisH = 26;
+    const lineH = narrow ? 150 : 220, axisH = 40;   // two lines under the chart: the month, then its year
     el.style.height = `${m.t + lineH + axisH + m.b}px`;
     const {svg} = frame("time");
     svg.selectAll("*").remove();
@@ -356,7 +429,8 @@ function init(D) {
       if (narrow && k % 2) return;
       const x = Math.max(0, xd(dayOf(mo)));
       ax.append("line").attr("x1", x).attr("x2", x).attr("y2", 5).attr("stroke", C.axis);
-      ax.append("text").attr("x", x + 3).attr("y", 18).text(!narrow && (k === 0 || mo.getMonth() === 0) ? d3.timeFormat("%b %Y")(mo) : fmtMonth(mo));
+      ax.append("text").attr("x", x + 3).attr("y", 18).text(fmtMonth(mo));
+      ax.append("text").attr("x", x + 3).attr("y", 33).text(fmtYear(mo));
     });
 
     for (const ev of EVENTS) {
