@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boulder Noise and Rentals</title>
+<meta name="claude:search" content="An interactive dashboard of noise complaints at licensed rentals in Boulder, Colorado, from October 2025 to September 2026. Readers pick a subcommunity and a stretch of the school year, and a linked map, share chart, building-type chart and weekly timeline update together. Compact white dashboard with an orange rate map and rust marks for University Hill.">
+<meta name="description" content="Noise complaints at Boulder's licensed rentals, by subcommunity, week and building type, October 2025 to September 2026.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Crect width=%2716%27 height=%2716%27 rx=%273%27 fill=%27%23191919%27/%3E%3Cpath d=%27M3 11V7M6 11V4M9 11V6M12 11V9%27 stroke=%27%23fff%27 stroke-width=%271.6%27 stroke-linecap=%27round%27/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<div class="dash">
+<header class="top">
+  <div class="titles">
+    <h1>University Hill has 15% of Boulder's rental units and 45% of its noise complaints</h1>
+    <p class="meta">1,709 noise complaints at licensed rentals, October 2025 to September 2026</p>
+  </div>
+  <div class="filters" aria-label="Filters for every chart" role="group">
+    <div class="ctl">
+      <label for="area">Area</label>
+      <select id="area"></select>
+    </div>
+    <div class="ctl" role="group" aria-labelledby="period-lab">
+      <span class="ctl-lab" id="period-lab">Part of the year</span>
+      <div class="chips" id="periods"></div>
+    </div>
+  </div>
+</header>
+
+<main class="grid">
+  <section class="panel p-map" aria-labelledby="map-h">
+    <div class="phead">
+      <div>
+        <h2 id="map-h">Where the complaints are</h2>
+        <p class="sub">Complaints per 100 rental units</p>
+      </div>
+      <label class="toggle"><input type="checkbox" id="dots"> <span>Show each property</span></label>
+    </div>
+    <div class="legend" id="map-legend" aria-hidden="true"></div>
+    <div class="fig" id="map" role="img" aria-label="Map of Boulder's ten subcommunities shaded by noise complaints per 100 rental units. The numbers are in the map table."></div>
+  </section>
+
+  <section class="panel p-share" aria-labelledby="share-h">
+    <div class="phead">
+      <div>
+        <h2 id="share-h">Out of proportion</h2>
+        <p class="sub">Each area's share of complaints and of rental units</p>
+      </div>
+    </div>
+    <div class="legend" aria-hidden="true">
+      <span class="key"><svg width="14" height="14"><circle cx="7" cy="7" r="5.5" fill="#646464"></circle></svg>Complaints</span>
+      <span class="key"><svg width="14" height="14"><circle cx="7" cy="7" r="5" fill="#fff" stroke="#646464" stroke-width="2"></circle></svg>Rental units</span>
+    </div>
+    <div class="fig" id="share" role="img" aria-label="Paired dots comparing each area's share of complaints with its share of rental units. The numbers are in the share table."></div>
+  </section>
+
+  <section class="panel p-type" aria-labelledby="type-h">
+    <div class="phead">
+      <div>
+        <h2 id="type-h">What kind of housing gets the calls</h2>
+        <p class="sub">Complaints per 100 rental units, by building type</p>
+      </div>
+    </div>
+    <div class="legend" aria-hidden="true">
+      <span class="key"><svg width="14" height="14"><circle cx="7" cy="7" r="5.5" fill="#a2452a"></circle></svg>University Hill</span>
+      <span class="key"><svg width="14" height="14"><rect x="1.5" y="1.5" width="11" height="11" fill="#f5943b"></rect></svg>CU campus area</span>
+      <span class="key"><svg width="14" height="14"><path d="M7 1.5 L12.8 12 L1.2 12 Z" fill="#a39e99"></path></svg>Rest of Boulder</span>
+    </div>
+    <div class="fig" id="type" role="img" aria-label="Dot plot of complaint rates by building type for University Hill, the CU campus area and the rest of Boulder. The numbers are in the building type table."></div>
+  </section>
+
+  <section class="panel p-time" aria-labelledby="week-title">
+    <div class="phead">
+      <div>
+        <h2 id="week-title">University Hill through the year</h2>
+        <p class="sub">Weekly complaints per 1,000 rental units. Shaded weeks have no classes.</p>
+      </div>
+      <p class="hint" id="time-hint">Drag across weeks to filter. Double-click to reset.</p>
+    </div>
+    <div class="legend" id="week-legend" aria-hidden="true"></div>
+    <div class="fig" id="time" role="img" aria-label="Weekly complaint rate for the chosen area and the rest of Boulder, with CU breaks shaded. The numbers are in the weekly table."></div>
+  </section>
+</main>
+
+<footer class="src">
+  Data from City of Boulder Open Data (<a href="https://open-data.bouldercolorado.gov/datasets/2390246badd240fcba7c3ad51c3beeeb">rental property calls</a>, <a href="https://open-data.bouldercolorado.gov/datasets/92f70ea894ef47a582bb0d656aa4aa7d">rental licenses</a>, <a href="https://open-data.bouldercolorado.gov/datasets/4c229a05bd43497ea038b2d6e8685132">subcommunities</a>) and the <a href="https://www.colorado.edu/registrar/node/8">CU Boulder registrar</a>. Rental units include rooms in sorority and fraternity houses. Not counted: expired and festival-only licenses, and one mobile home park whose <span id="park-n">181</span> complaints are all logged to one address. Made by David Doctor for INFO 4602, fall 2026, with code written with Claude.
+</footer>
+</div>
+
+<section class="sr-only" aria-label="Data tables for every chart">
+  <table id="map-table"><caption>Complaints by area</caption></table>
+  <table id="share-table"><caption>Shares by area</caption></table>
+  <table id="type-table"><caption>Rates by building type</caption></table>
+  <table id="week-table"><caption>Weekly complaints</caption></table>
+</section>
+
+<div class="tip" id="tip" role="tooltip" hidden></div>
+<script src="vendor/d3.v7.9.0.min.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
