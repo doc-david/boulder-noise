@@ -7,9 +7,10 @@
 const C = {ink: "#282828", ink2: "#646464", hill: "#a2452a", campus: "#f5943b", rest: "#a39e99", band: "#f6f4f2", axis: "#d6d1cc"};
 const RAMP = ["#fece97", "#f6af58", "#f18230", "#d6622a", "#ae4b2a"];   // the original map legend, light to dark
 const ZERO = "#ece8e4";
-// "Show each property": every licensed rental's parcel in gray, the ones with complaints in the Hill's rust, the area
-// colors faded behind them (gray against rust passes the dataviz validator for color-vision deficiency and full color)
-const PARCEL = "#8a8580", MARKED = C.hill, FADE = .2;
+// "Show each property": every licensed rental's parcel in gray, the ones with complaints in the ramp's loudest rust
+// (so the map keeps to its own colors), the area colors faded behind them. Gray against that rust passes the dataviz
+// validator for color-vision deficiency and for full color vision.
+const PARCEL = "#8a8580", MARKED = RAMP[4], FADE = .2;
 const GROUP_NAME = {hill: "University Hill", campus: "CU campus area", rest: "Rest of Boulder"};
 const GROUP_COLOR = {hill: C.hill, campus: C.campus, rest: C.rest};
 const SHAPE = {hill: "circle", campus: "square", rest: "triangle"};   // the building-type chart's symbols, also used in its tooltip
