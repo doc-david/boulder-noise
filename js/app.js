@@ -2,9 +2,10 @@
 // Every number is computed in the browser from data/site-data.json (built by scripts/build_data.py).
 // AI use: Claude (Anthropic) wrote this code with David Doctor, who chose every chart, encoding and interaction.
 {
-// The original GP2 dashboard palette (sampled from Group 9 Dashboard.png). The rest gray is one shade darker than
-// the original #b5b0ac so it stays apart from the campus orange (dataviz validator, normal-vision floor).
-const C = {ink: "#282828", ink2: "#646464", hill: "#a2452a", campus: "#f5943b", rest: "#a39e99", band: "#f6f4f2", axis: "#d6d1cc"};
+// Orange only ever means sound (the map's peach-to-rust ramp), so the three area groups stay out of it: indigo for
+// the Hill, blue for the campus area, warm gray for the rest. Picked by David from three options; all pairs pass the
+// dataviz validator (worst CVD ΔE 14.8, normal-vision 17.5). The gray is one shade darker than GP2's #b5b0ac.
+const C = {ink: "#282828", ink2: "#646464", hill: "#4b3aa8", campus: "#3d8ee6", rest: "#a39e99", band: "#f6f4f2", axis: "#d6d1cc"};
 const RAMP = ["#fece97", "#f6af58", "#f18230", "#d6622a", "#ae4b2a"];   // the original map legend, light to dark
 const ZERO = "#ece8e4";
 // "Show each property": every licensed rental's parcel in gray, the ones with complaints in the ramp's loudest rust
